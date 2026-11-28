@@ -1,0 +1,367 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Halaman Pemilih - Voting Online</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="admin-header">
+    <div>
+      <h2>Voting Online</h2>
+      <p>Halaman Pemilih</p>
+    </div>
+    <button id="logoutButton" class="logout-button">Keluar</button>
+  </header>
+
+  <main class="admin-container">
+    <section class="welcome">
+      <h1>Daftar Pemilihan</h1>
+      <p>Pilih pemilihan yang ingin kamu ikuti.</p>
+    </section>
+
+    <section class="admin-card">
+      <div id="electionList">Memuat pemilihan...</div>
+      <hr>
+      <section id="candidateSection" hidden>
+        <h2 id="selectedElectionTitle">Kandidat</h2>
+        <div id="candidateList"></div>
+      </section>
+    </section>
+  </main>
+
+  <script type="module">
+    import { auth, db } from "./firebase.js";
+
+    import {
+      onAuthStateChanged,
+      signOut
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+
+    import {
+      collection,
+      getDocs,
+      doc,
+      getDoc,
+      setDoc
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+    const $ = (id) => document.getElementById(id);
+    const electionList = $("electionList");
+
+    $("logoutButton").addEventListener("click", async () => {
+      await signOut(auth);
+      window.location.href = "index.html";
+    });
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        window.location.href = "index.html";
+        return;
+      }
+
+      try {
+        const profile = await getDoc(doc(db, "users", user.uid));
+
+        if (
+          !profile.exists() ||
+          profile.data().active !== true ||
+          profile.data().role !== "user"
+        ) {
+          await signOut(auth);
+          window.location.href = "index.html";
+          return;
+        }
+
+        await loadElections();
+      } catch (error) {
+        console.error(error);
+        electionList.textContent =
+          "Gagal memuat pemilihan: " + error.message;
+      }
+    });
+
+    function toDate(value) {
+      if (!value) return null;
+      if (typeof value.toDate === "function") return value.toDate();
+      if (value instanceof Date) return value;
+      return null;
+    }
+
+    function getVotingState(election) {
+      if (election.status !== "active") {
+        return {
+          canVote: false,
+          label: election.status === "ended"
+            ? "Voting telah diakhiri admin"
+            : "Belum dimulai"
+        };
+      }
+
+      const startAt = toDate(election.startAt);
+      const endAt = toDate(election.endAt);
+
+      if (!startAt || !endAt || endAt <= startAt) {
+        return {
+          canVote: false,
+          label: "Jadwal voting belum valid"
+        };
+      }
+
+      const now = new Date();
+
+      if (now < startAt) {
+        return {
+          canVote: false,
+          label: "Voting belum dimulai"
+        };
+      }
+
+      if (now >= endAt) {
+        return {
+          canVote: false,
+          label: "Waktu voting sudah berakhir"
+        };
+      }
+
+      return {
+        canVote: true,
+        label: "Voting sedang berlangsung"
+      };
+    }
+
+    async function loadElections() {
+      electionList.textContent = "Memuat pemilihan...";
+
+      try {
+        const snapshot = await getDocs(collection(db, "elections"));
+
+        if (snapshot.empty) {
+          electionList.textContent = "Belum ada pemilihan.";
+          return;
+        }
+
+        electionList.innerHTML = "";
+
+        snapshot.forEach((electionDoc) => {
+          const election = electionDoc.data();
+          const votingState = getVotingState(election);
+
+          const card = document.createElement("article");
+          card.className = "stat-card";
+
+          const title = document.createElement("h3");
+          title.textContent = election.title || "Pemilihan tanpa nama";
+
+          const description = document.createElement("p");
+          description.textContent = election.description || "";
+
+          const status = document.createElement("p");
+          status.textContent = "Status: " + votingState.label;
+
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "Lihat Kandidat";
+
+          button.addEventListener("click", () => {
+            loadCandidates(
+              electionDoc.id,
+              election.title || "Pemilihan"
+            );
+          });
+
+          card.append(title, description, status, button);
+          electionList.appendChild(card);
+        });
+
+      } catch (error) {
+        console.error(error);
+        electionList.textContent =
+          "Gagal memuat pemilihan: " + error.message;
+      }
+    }
+
+    async function loadCandidates(electionId, electionTitle) {
+      const section = $("candidateSection");
+      const list = $("candidateList");
+
+      section.hidden = false;
+      $("selectedElectionTitle").textContent =
+        "Kandidat — " + electionTitle;
+
+      list.textContent = "Memuat kandidat...";
+
+      try {
+        const user = auth.currentUser;
+
+        if (!user) {
+          list.textContent =
+            "Sesi login tidak ditemukan. Silakan login kembali.";
+          return;
+        }
+
+        const electionRef = doc(db, "elections", electionId);
+        const electionSnapshot = await getDoc(electionRef);
+
+        if (!electionSnapshot.exists()) {
+          list.textContent = "Pemilihan tidak ditemukan.";
+          return;
+        }
+
+        const election = electionSnapshot.data();
+        const votingState = getVotingState(election);
+
+        const voteRef = doc(
+          db,
+          "elections",
+          electionId,
+          "votes",
+          user.uid
+        );
+
+        const voteSnapshot = await getDoc(voteRef);
+        const hasVoted = voteSnapshot.exists();
+
+        const candidatesRef = collection(
+          db,
+          "elections",
+          electionId,
+          "candidates"
+        );
+
+        const snapshot = await getDocs(candidatesRef);
+
+        if (snapshot.empty) {
+          list.textContent = "Belum ada kandidat untuk pemilihan ini.";
+          return;
+        }
+
+        list.innerHTML = "";
+
+        snapshot.forEach((candidateDoc) => {
+          const candidate = candidateDoc.data();
+
+          const card = document.createElement("article");
+          card.className = "candidate-item";
+
+          const name = document.createElement("h3");
+          name.textContent = candidate.name || "Tanpa nama";
+
+          const number = document.createElement("p");
+          number.textContent = "Nomor " + (candidate.number ?? "-");
+
+          const description = document.createElement("p");
+          description.textContent = candidate.description || "";
+
+          card.append(name, number, description);
+
+          if (candidate.photoUrl) {
+            const image = document.createElement("img");
+            image.src = candidate.photoUrl;
+            image.alt = candidate.name || "Foto kandidat";
+            image.className = "candidate-photo";
+            card.prepend(image);
+          }
+
+          const voteButton = document.createElement("button");
+          voteButton.type = "button";
+
+          // PRIORITAS 1: CEK STATUS VOTING
+          if (!votingState.canVote) {
+            voteButton.textContent = votingState.label;
+            voteButton.disabled = true;
+            card.appendChild(voteButton);
+          }
+
+          // PRIORITAS 2: CEK APAKAH PEMILIH SUDAH MEMILIH
+          else if (hasVoted) {
+            voteButton.textContent = "Kamu sudah memilih";
+            voteButton.disabled = true;
+            card.appendChild(voteButton);
+          }
+
+          // PRIORITAS 3: JIKA MASIH AKTIF DAN BELUM MEMILIH
+          else {
+            voteButton.textContent = "Pilih Kandidat";
+
+            voteButton.addEventListener("click", async () => {
+              const confirmed = confirm(
+                `Yakin memilih ${candidate.name || "kandidat ini"}? Suara tidak bisa diubah setelah dikirim.`
+              );
+
+              if (!confirmed) return;
+
+              voteButton.disabled = true;
+              voteButton.textContent = "Mengirim suara...";
+
+              try {
+                const latestElection = await getDoc(electionRef);
+
+                if (!latestElection.exists()) {
+                  throw new Error("Pemilihan tidak ditemukan.");
+                }
+
+                const latestState = getVotingState(
+                  latestElection.data()
+                );
+
+                if (!latestState.canVote) {
+                  alert(latestState.label);
+                  await loadCandidates(electionId, electionTitle);
+                  return;
+                }
+
+                const latestVote = await getDoc(voteRef);
+
+                if (latestVote.exists()) {
+                  alert("Akun ini sudah menggunakan hak pilihnya.");
+                  await loadCandidates(electionId, electionTitle);
+                  return;
+                }
+
+                await setDoc(voteRef, {
+                  candidateId: candidateDoc.id,
+                  voterId: user.uid
+                });
+
+                alert(
+                  "Suara berhasil dikirim. Terima kasih sudah memilih!"
+                );
+
+                await loadCandidates(electionId, electionTitle);
+
+              } catch (error) {
+                console.error(
+                  "Gagal voting:",
+                  error.code,
+                  error.message
+                );
+
+                voteButton.disabled = false;
+                voteButton.textContent = "Pilih Kandidat";
+
+                alert(
+                  "Gagal mengirim suara.\nKode: " +
+                  (error.code || "unknown") +
+                  "\nPesan: " + error.message
+                );
+              }
+            });
+
+            card.appendChild(voteButton);
+          }
+
+          list.appendChild(card);
+        });
+
+      } catch (error) {
+        console.error(error);
+        list.textContent =
+          "Gagal memuat kandidat: " + error.message;
+      }
+    }
+  </script>
+</body>
+</html>

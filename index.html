@@ -1,0 +1,108 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voting Online</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <main class="login-container">
+    <div class="login-card">
+      <div class="logo">V</div>
+
+      <h1>Voting Online</h1>
+      <p class="subtitle">Silakan masuk untuk melanjutkan</p>
+
+      <form id="loginForm">
+        <label for="email">Email</label>
+        <input
+          type="email"
+          id="email"
+          placeholder="Masukkan email"
+          required
+        >
+
+        <label for="password">Password</label>
+        <input
+          type="password"
+          id="password"
+          placeholder="Masukkan password"
+          required
+        >
+
+        <button type="submit" id="loginButton">
+          Masuk
+        </button>
+
+        <p id="message"></p>
+      </form>
+    </div>
+  </main>
+
+  <script type="module">
+    import { auth, db } from "./firebase.js";
+
+    import {
+      signInWithEmailAndPassword,
+      signOut
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+
+    import {
+      doc,
+      getDoc
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+    const loginForm = document.getElementById("loginForm");
+    const message = document.getElementById("message");
+    const loginButton = document.getElementById("loginButton");
+
+    loginForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      loginButton.disabled = true;
+      loginButton.textContent = "Memeriksa...";
+      message.textContent = "";
+
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+
+      try {
+        const credential = await signInWithEmailAndPassword(
+          auth,
+          email,
+          password
+        );
+
+        const user = credential.user;
+
+        const userDoc = await getDoc(doc(db, "users", user.uid));
+
+        if (!userDoc.exists() || userDoc.data().active === false) {
+          await signOut(auth);
+          throw new Error("Akun belum terdaftar atau dinonaktifkan.");
+        }
+
+        const role = userDoc.data().role;
+
+        if (role === "admin") {
+          window.location.href = "admin.html";
+        } else if (role === "user") {
+          window.location.href = "user.html";
+        } else {
+          await signOut(auth);
+          throw new Error("Role akun tidak ditemukan.");
+        }
+
+      } catch (error) {
+        message.textContent = error.message;
+        loginButton.disabled = false;
+        loginButton.textContent = "Masuk";
+      }
+    });
+  </script>
+
+</body>
+</html>
