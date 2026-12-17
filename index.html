@@ -1,46 +1,80 @@
-
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Voting Online</title>
+  <title>Masuk - EVote</title>
+  <meta name="description" content="Masuk ke EVote untuk mengikuti pemungutan suara.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="login-page">
+    <aside class="ballot-panel" aria-label="Identitas EVote">
+      <div class="ballot-top">
+        <a class="wordmark" href="index.html">EVOTE</a>
+        <p class="serial">BILIK SUARA / 01</p>
+      </div>
 
-  <main class="login-container">
-    <div class="login-card">
-      <div class="logo">V</div>
+      <div class="ballot-message">
+        <p class="serial" style="margin-bottom:18px;color:#d7ddd8;">Pemungutan suara resmi</p>
+        <h1>Suara Anda, tercatat.</h1>
+        <p>Masuk untuk memilih. Setiap akun hanya dapat mengirim satu suara pada setiap pemilihan.</p>
+        <div class="ballot-stub" aria-hidden="true">
+          <span>Formulir masuk pemilih</span>
+          <span class="notch"></span>
+        </div>
+      </div>
 
-      <h1>Voting Online</h1>
-      <p class="subtitle">Silakan masuk untuk melanjutkan</p>
+      <p class="serial" style="color:#aeb8b4;">Sistem pemungutan suara organisasi</p>
+    </aside>
 
-      <form id="loginForm">
-        <label for="email">Email</label>
-        <input
-          type="email"
-          id="email"
-          placeholder="Masukkan email"
-          required
-        >
+    <main class="login-panel">
+      <div class="login-shell">
+        <div class="login-heading">
+          <p class="serial" style="margin-bottom:10px;">Akses pemilih</p>
+          <h2>Masuk</h2>
+          <p>Gunakan email dan kata sandi yang terdaftar.</p>
+        </div>
 
-        <label for="password">Password</label>
-        <input
-          type="password"
-          id="password"
-          placeholder="Masukkan password"
-          required
-        >
+        <form id="loginForm" novalidate>
+          <div class="field">
+            <label for="email">Email</label>
+            <input
+              type="email"
+              id="email"
+              name="email"
+              placeholder="nama@contoh.com"
+              autocomplete="email"
+              required
+            >
+          </div>
 
-        <button type="submit" id="loginButton">
-          Masuk
-        </button>
+          <div class="field">
+            <label for="password">Kata sandi</label>
+            <input
+              type="password"
+              id="password"
+              name="password"
+              placeholder="Masukkan kata sandi"
+              autocomplete="current-password"
+              required
+            >
+          </div>
 
-        <p id="message"></p>
-      </form>
-    </div>
-  </main>
+          <button type="submit" id="loginButton" class="btn btn-primary btn-block">
+            Masuk
+          </button>
+
+          <p id="message" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+
+        <p class="login-note">Butuh akses? Hubungi admin organisasi Anda.</p>
+      </div>
+    </main>
+  </div>
 
   <script type="module">
     import { auth, db } from "./firebase.js";
@@ -65,6 +99,7 @@
       loginButton.disabled = true;
       loginButton.textContent = "Memeriksa...";
       message.textContent = "";
+      message.style.color = "";
 
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
@@ -77,7 +112,6 @@
         );
 
         const user = credential.user;
-
         const userDoc = await getDoc(doc(db, "users", user.uid));
 
         if (!userDoc.exists() || userDoc.data().active === false) {
@@ -103,6 +137,5 @@
       }
     });
   </script>
-
 </body>
 </html>

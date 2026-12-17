@@ -1,34 +1,55 @@
-
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Halaman Pemilih - Voting Online</title>
+  <title>Halaman Pemilih - EVote</title>
+  <meta name="description" content="Pilih pemilihan dan kirim suara Anda.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="admin-header">
-    <div>
-      <h2>Voting Online</h2>
-      <p>Halaman Pemilih</p>
+  <header class="app-header">
+    <div class="app-header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">E</div>
+        <div>
+          <div class="brand-name">EVOTE</div>
+          <div class="brand-sub">Halaman pemilih</div>
+        </div>
+      </div>
+      <button id="logoutButton" class="btn" type="button">Keluar</button>
     </div>
-    <button id="logoutButton" class="logout-button">Keluar</button>
   </header>
 
-  <main class="admin-container">
-    <section class="welcome">
-      <h1>Daftar Pemilihan</h1>
-      <p>Pilih pemilihan yang ingin kamu ikuti.</p>
+  <main class="page">
+    <div class="page-head">
+      <div class="page-head-main">
+        <p class="serial" style="margin-bottom:10px;">Pemungutan suara</p>
+        <h1>Daftar Pemilihan</h1>
+        <p>Pilih pemilihan yang tersedia, lalu tentukan kandidat pilihan Anda. Suara yang sudah dikirim tidak dapat diubah.</p>
+      </div>
+      <p class="serial">Surat suara</p>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Pemilihan tersedia</h2>
+        <p>Pemilihan yang sedang dibuka akan ditampilkan di sini.</p>
+      </div>
+      <div id="electionList" class="list">
+        <p class="muted">Memuat pemilihan...</p>
+      </div>
     </section>
 
-    <section class="admin-card">
-      <div id="electionList">Memuat pemilihan...</div>
-      <hr>
-      <section id="candidateSection" hidden>
+    <section id="candidateSection" class="panel" hidden>
+      <div class="panel-head">
         <h2 id="selectedElectionTitle">Kandidat</h2>
-        <div id="candidateList"></div>
-      </section>
+        <p>Pilih satu kandidat. Pastikan pilihan Anda sudah tepat sebelum mengirim.</p>
+      </div>
+      <div id="candidateList" class="list"></div>
     </section>
   </main>
 
@@ -78,16 +99,40 @@
         await loadElections();
       } catch (error) {
         console.error(error);
-        electionList.textContent =
-          "Gagal memuat pemilihan: " + error.message;
+        electionList.innerHTML = '<p class="state">Gagal memuat pemilihan: ' + escapeHtml(error.message) + '</p>';
       }
     });
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
 
     function toDate(value) {
       if (!value) return null;
       if (typeof value.toDate === "function") return value.toDate();
       if (value instanceof Date) return value;
       return null;
+    }
+
+    function formatDate(value) {
+      const date = toDate(value);
+      if (!date) return "-";
+      return new Intl.DateTimeFormat("id-ID", {
+        dateStyle: "medium",
+        timeStyle: "short"
+      }).format(date);
+    }
+
+    function statusInfo(election) {
+      const status = election.status || "draft";
+      if (status === "active") return { label: "Aktif", className: "active" };
+      if (status === "ended") return { label: "Selesai", className: "ended" };
+      return { label: "Draft", className: "draft" };
     }
 
     function getVotingState(election) {
@@ -133,13 +178,13 @@
     }
 
     async function loadElections() {
-      electionList.textContent = "Memuat pemilihan...";
+      electionList.innerHTML = '<p class="muted">Memuat pemilihan...</p>';
 
       try {
         const snapshot = await getDocs(collection(db, "elections"));
 
         if (snapshot.empty) {
-          electionList.textContent = "Belum ada pemilihan.";
+          electionList.innerHTML = '<div class="state">Belum ada pemilihan yang tersedia.</div>';
           return;
         }
 
@@ -148,38 +193,49 @@
         snapshot.forEach((electionDoc) => {
           const election = electionDoc.data();
           const votingState = getVotingState(election);
+          const info = statusInfo(election);
 
           const card = document.createElement("article");
-          card.className = "stat-card";
+          card.className = "item";
+
+          const head = document.createElement("div");
+          head.className = "item-head";
 
           const title = document.createElement("h3");
           title.textContent = election.title || "Pemilihan tanpa nama";
 
-          const description = document.createElement("p");
-          description.textContent = election.description || "";
+          const pill = document.createElement("span");
+          pill.className = "tag " + info.className;
+          pill.textContent = info.label;
 
-          const status = document.createElement("p");
-          status.textContent = "Status: " + votingState.label;
+          head.append(title, pill);
+
+          const statusText = document.createElement("p");
+          statusText.className = "muted";
+          statusText.textContent = votingState.label;
+
+          const description = document.createElement("p");
+          description.textContent = election.description || "Tidak ada deskripsi.";
+
+          const schedule = document.createElement("p");
+          schedule.className = "muted";
+          schedule.textContent = "Jadwal: " + formatDate(election.startAt) + " - " + formatDate(election.endAt);
 
           const button = document.createElement("button");
           button.type = "button";
-          button.textContent = "Lihat Kandidat";
-
+          button.className = "btn btn-secondary";
+          button.textContent = "Lihat kandidat";
           button.addEventListener("click", () => {
-            loadCandidates(
-              electionDoc.id,
-              election.title || "Pemilihan"
-            );
+            loadCandidates(electionDoc.id, election.title || "Pemilihan");
           });
 
-          card.append(title, description, status, button);
+          card.append(head, statusText, description, schedule, button);
           electionList.appendChild(card);
         });
 
       } catch (error) {
         console.error(error);
-        electionList.textContent =
-          "Gagal memuat pemilihan: " + error.message;
+        electionList.innerHTML = '<div class="state">Gagal memuat pemilihan: ' + escapeHtml(error.message) + '</div>';
       }
     }
 
@@ -188,17 +244,15 @@
       const list = $("candidateList");
 
       section.hidden = false;
-      $("selectedElectionTitle").textContent =
-        "Kandidat — " + electionTitle;
-
-      list.textContent = "Memuat kandidat...";
+      $("selectedElectionTitle").textContent = "Kandidat - " + electionTitle;
+      list.innerHTML = '<p class="muted">Memuat kandidat...</p>';
+      section.scrollIntoView({ behavior: "smooth", block: "start" });
 
       try {
         const user = auth.currentUser;
 
         if (!user) {
-          list.textContent =
-            "Sesi login tidak ditemukan. Silakan login kembali.";
+          list.innerHTML = '<div class="state">Sesi login tidak ditemukan. Silakan login kembali.</div>';
           return;
         }
 
@@ -206,35 +260,22 @@
         const electionSnapshot = await getDoc(electionRef);
 
         if (!electionSnapshot.exists()) {
-          list.textContent = "Pemilihan tidak ditemukan.";
+          list.innerHTML = '<div class="state">Pemilihan tidak ditemukan.</div>';
           return;
         }
 
         const election = electionSnapshot.data();
         const votingState = getVotingState(election);
 
-        const voteRef = doc(
-          db,
-          "elections",
-          electionId,
-          "votes",
-          user.uid
-        );
-
+        const voteRef = doc(db, "elections", electionId, "votes", user.uid);
         const voteSnapshot = await getDoc(voteRef);
         const hasVoted = voteSnapshot.exists();
 
-        const candidatesRef = collection(
-          db,
-          "elections",
-          electionId,
-          "candidates"
-        );
-
+        const candidatesRef = collection(db, "elections", electionId, "candidates");
         const snapshot = await getDocs(candidatesRef);
 
         if (snapshot.empty) {
-          list.textContent = "Belum ada kandidat untuk pemilihan ini.";
+          list.innerHTML = '<div class="state">Belum ada kandidat untuk pemilihan ini.</div>';
           return;
         }
 
@@ -242,49 +283,54 @@
 
         snapshot.forEach((candidateDoc) => {
           const candidate = candidateDoc.data();
-
           const card = document.createElement("article");
-          card.className = "candidate-item";
+          card.className = "item";
 
-          const name = document.createElement("h3");
-          name.textContent = candidate.name || "Tanpa nama";
-
-          const number = document.createElement("p");
-          number.textContent = "Nomor " + (candidate.number ?? "-");
-
-          const description = document.createElement("p");
-          description.textContent = candidate.description || "";
-
-          card.append(name, number, description);
+          const layout = document.createElement("div");
+          layout.className = "candidate-layout";
 
           if (candidate.photoUrl) {
             const image = document.createElement("img");
             image.src = candidate.photoUrl;
             image.alt = candidate.name || "Foto kandidat";
             image.className = "candidate-photo";
-            card.prepend(image);
+            image.loading = "lazy";
+            layout.appendChild(image);
           }
+
+          const body = document.createElement("div");
+          body.className = "candidate-body";
+
+          const name = document.createElement("h3");
+          name.textContent = candidate.name || "Tanpa nama";
+
+          const number = document.createElement("p");
+          number.className = "candidate-number";
+          number.textContent = "No. urut " + (candidate.number ?? "-");
+
+          const description = document.createElement("p");
+          description.textContent = candidate.description || "Tidak ada deskripsi.";
+
+          body.append(name, number, description);
+          layout.appendChild(body);
+          card.appendChild(layout);
 
           const voteButton = document.createElement("button");
           voteButton.type = "button";
+          voteButton.className = "btn btn-primary";
 
-          // PRIORITAS 1: CEK STATUS VOTING
           if (!votingState.canVote) {
             voteButton.textContent = votingState.label;
             voteButton.disabled = true;
+            voteButton.className = "btn btn-secondary";
             card.appendChild(voteButton);
-          }
-
-          // PRIORITAS 2: CEK APAKAH PEMILIH SUDAH MEMILIH
-          else if (hasVoted) {
-            voteButton.textContent = "Kamu sudah memilih";
+          } else if (hasVoted) {
+            voteButton.textContent = "Suara sudah tercatat";
             voteButton.disabled = true;
+            voteButton.className = "btn btn-secondary";
             card.appendChild(voteButton);
-          }
-
-          // PRIORITAS 3: JIKA MASIH AKTIF DAN BELUM MEMILIH
-          else {
-            voteButton.textContent = "Pilih Kandidat";
+          } else {
+            voteButton.textContent = "Pilih kandidat ini";
 
             voteButton.addEventListener("click", async () => {
               const confirmed = confirm(
@@ -298,15 +344,11 @@
 
               try {
                 const latestElection = await getDoc(electionRef);
-
                 if (!latestElection.exists()) {
                   throw new Error("Pemilihan tidak ditemukan.");
                 }
 
-                const latestState = getVotingState(
-                  latestElection.data()
-                );
-
+                const latestState = getVotingState(latestElection.data());
                 if (!latestState.canVote) {
                   alert(latestState.label);
                   await loadCandidates(electionId, electionTitle);
@@ -314,7 +356,6 @@
                 }
 
                 const latestVote = await getDoc(voteRef);
-
                 if (latestVote.exists()) {
                   alert("Akun ini sudah menggunakan hak pilihnya.");
                   await loadCandidates(electionId, electionTitle);
@@ -326,27 +367,14 @@
                   voterId: user.uid
                 });
 
-                alert(
-                  "Suara berhasil dikirim. Terima kasih sudah memilih!"
-                );
-
+                alert("Suara berhasil dikirim. Terima kasih sudah memilih.");
                 await loadCandidates(electionId, electionTitle);
 
               } catch (error) {
-                console.error(
-                  "Gagal voting:",
-                  error.code,
-                  error.message
-                );
-
+                console.error("Gagal voting:", error.code, error.message);
                 voteButton.disabled = false;
-                voteButton.textContent = "Pilih Kandidat";
-
-                alert(
-                  "Gagal mengirim suara.\nKode: " +
-                  (error.code || "unknown") +
-                  "\nPesan: " + error.message
-                );
+                voteButton.textContent = "Pilih kandidat ini";
+                alert("Gagal mengirim suara. " + (error.message || ""));
               }
             });
 
@@ -358,8 +386,7 @@
 
       } catch (error) {
         console.error(error);
-        list.textContent =
-          "Gagal memuat kandidat: " + error.message;
+        list.innerHTML = '<div class="state">Gagal memuat kandidat: ' + escapeHtml(error.message) + '</div>';
       }
     }
   </script>
