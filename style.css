@@ -40,6 +40,7 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+  overflow-x: hidden;
 }
 
 button,
@@ -714,18 +715,27 @@ h3 {
   color: var(--graphite);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .login-page {
     grid-template-columns: 1fr;
+    min-height: auto;
   }
 
   .ballot-panel {
-    min-height: 280px;
-    gap: 36px;
+    min-height: 240px;
+    gap: 32px;
+  }
+
+  .ballot-message {
+    max-width: 100%;
   }
 
   .ballot-message h1 {
     font-size: clamp(2.4rem, 9vw, 4rem);
+  }
+
+  .login-panel {
+    padding: 28px 20px 40px;
   }
 
   .tally {
